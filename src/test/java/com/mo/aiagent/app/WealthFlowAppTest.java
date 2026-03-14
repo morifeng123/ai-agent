@@ -1,0 +1,37 @@
+package com.mo.aiagent.app;
+
+import cn.hutool.core.lang.UUID;
+import jakarta.annotation.Resource;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest
+class WealthFlowAppTest {
+
+    @Resource
+    private WealthFlowApp wealthFlowApp;
+
+    @Test
+    void doChat() {
+
+        String chatId = UUID.randomUUID().toString();
+
+        // 第一轮
+        String message = "你好，我是枫";
+        String answer = wealthFlowApp.doChat(message, chatId);
+
+        // 第二轮
+//        message = "我想知道黄金投资";
+//        answer = wealthFlowApp.doChat(message, chatId);
+//        Assertions.assertNotNull(answer);
+//
+//        // 第三轮
+//        message = "我想投资什么？刚跟你说过，帮我回忆一下";
+//        answer = wealthFlowApp.doChat(message, chatId);
+//        Assertions.assertNotNull(answer);
+
+    }
+}
