@@ -34,4 +34,13 @@ class WealthFlowAppTest {
 //        Assertions.assertNotNull(answer);
 
     }
+
+    @Test
+    void doChatWithReport() {
+        String chatId = UUID.randomUUID().toString();
+
+        String message = "你好，我是枫。我想买一些黄金";
+        WealthFlowApp.WealthReport wealthReport = wealthFlowApp.doChatWithReport(message, chatId);
+        Assertions.assertNotNull(wealthReport);
+    }
 }

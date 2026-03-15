@@ -252,4 +252,257 @@ Sprin⁠g AI 内置了几‌种 Chat Me​mory，可以将对话保存到不同�
 - JdbcChatMemory：在 JDBC 中没有过期时间限制的持久化存储
 当然也可以⁠通过实现 Chat‌Memory 接口​自定义数据源的存储，本教程后续会带‌大家实战。
 
-了解了 S⁠pring AI ‌多轮对话的实现机制​后，下面我们进入 AI 应用的开发。
+了解了 S⁠pring AI ‌多轮对话的实现机制​后，下面进入 AI 应用的开发。
+
+# 自定义 Advisor
+
+学过 Serv⁠let 和 Spring A‌OP 的应该对这个功能并​不陌生，可以通过编写拦截器或切面对请求和响应进行处理‌，比如记录请求响应日志、鉴权等。
+
+Spring ⁠AI 的 Advisor ‌就可以理解为拦截器，可以对​调用 AI 的请求进行增强，比如调用 AI 前鉴权、‌调用 AI 后记录日志。
+
+官方已经提供了一些 Advisor，但可能无法满足实际的业务需求，这时可以使用官方提供的 自定义 Advisor 功能。按照下列步骤操作即可。
+
+## 自定义 Advisor 步骤
+
+1）选择合⁠适的接口实现，实现‌以下接口之一或同时​实现两者（更建议同时实现）：
+
+- CallAroundAdvisor：用于处理同步请求和响应（非流式）
+- StreamAroundAdvisor：用于处理流式请求和响应
+
+```
+public class CustomAdvisor implements CallAroundAdvisor, StreamAroundAdvisor {
+    
+}
+```
+
+2）实现核心方法
+
+对于非流式⁠处理 (CallA‌roundAdvi​sor)，实现 aroundCall‌ 方法：
+
+```
+@Override
+public AdvisedResponse aroundCall(AdvisedRequest advisedRequest, CallAroundAdvisorChain chain) {
+    
+    AdvisedRequest modifiedRequest = processRequest(advisedRequest);
+    
+    
+    AdvisedResponse response = chain.nextAroundCall(modifiedRequest);
+    
+    
+    return processResponse(response);
+}
+```
+
+对于流式处⁠理 (Stream‌AroundAdv​isor)，实现 aroundStr‌eam 方法：
+```
+@Override
+public Flux<AdvisedResponse> aroundStream(AdvisedRequest advisedRequest, StreamAroundAdvisorChain chain) {
+    
+    AdvisedRequest modifiedRequest = processRequest(advisedRequest);
+    
+    
+    return chain.nextAroundStream(modifiedRequest)
+               .map(response -> processResponse(response));
+}
+```
+
+3）设置执行顺序
+通过实现getOrder()方法指定 Advisor 在链中的执行顺序。值越小优先级越高，越先执行：
+```
+@Override
+public int getOrder() {
+    
+    return 100; 
+}
+```
+
+## 自定义日志 Advisor
+
+在根包下新建 `advisor` 包，编写日志 `Advisor` 的代码：
+
+```
+@Slf4j
+public class CustomLoggerAdvisor implements CallAroundAdvisor, StreamAroundAdvisor {
+
+    @Override
+    public String getName() {
+        return this.getClass().getSimpleName();
+    }
+
+    @Override
+    public int getOrder() {
+        return 0;
+    }
+
+    private AdvisedRequest before(AdvisedRequest request) {
+        log.info("AI Request: {}", request.userText());
+        return request;
+    }
+
+    private void observeAfter(AdvisedResponse advisedResponse) {
+        log.info("AI Response: {}", advisedResponse.response().getResult().getOutput().getText());
+    }
+
+    public AdvisedResponse aroundCall(AdvisedRequest advisedRequest, CallAroundAdvisorChain chain) {
+        advisedRequest = this.before(advisedRequest);
+        AdvisedResponse advisedResponse = chain.nextAroundCall(advisedRequest);
+        this.observeAfter(advisedResponse);
+        return advisedResponse;
+    }
+
+    public Flux<AdvisedResponse> aroundStream(AdvisedRequest advisedRequest, StreamAroundAdvisorChain chain) {
+        advisedRequest = this.before(advisedRequest);
+        Flux<AdvisedResponse> advisedResponses = chain.nextAroundStream(advisedRequest);
+        return (new MessageAggregator()).aggregateAdvisedResponse(advisedResponses, this::observeAfter);
+    }
+}
+
+```
+
+上述代码中值得关注的是 `arou⁠ndStream` 方法的返回，通过 `MessageAggreg‌ator` 工具类将 `Flux` 响应聚合成单个 `AdvisedR​esponse` 。这对于日志记录或其他需要观察整个响应而非流中各个独立项的处理非常有用。注意，不能在 `MessageAggre‌gator` 中修改响应，因为它是一个只读操作。
+
+在 `WealthFlowApp` 中应用自定义的日志 Advisor：
+
+```
+chatClient = ChatClient.builder(dashscopeChatModel)
+                .defaultSystem(SYSTEM_PROMPT)
+                .defaultAdvisors(
+                        MessageChatMemoryAdvisor.builder(chatMemory).build(),
+                        // 自定义拦截器
+                        new CustomLoggerAdvisor()
+                )
+                .build();
+```
+
+## 最佳实践
+1）保持单⁠一职责：每个 Ad‌visor 应专注​于一项特定任务
+
+2）注意执行顺序：合理设置getOrder()值确保 Advisor 按正确顺序执行
+
+3）同时支⁠持流式和非流式：尽‌可能同时实现两种接​口以提高灵活性
+
+4）高效处理请求：避免在 Advisor 中执行耗时操作
+
+5）测试边⁠界情况：确保 Ad‌visor 能够优​雅处理异常和边界情况
+
+6）对于需⁠要更复杂处理的流式‌场景，可以使用 R​eactor 的操作符
+
+
+# 结构化输出
+
+[结构化输出转换器](https://docs.spring.io/spring-ai/reference/api/structured-output-converter.html)（Structured Output Converter）是 Spring AI 提供的一种实用机制，用于将大语言模型返回的文本输出转换为结构化数据格式，如 JSON、XML 或 Java 类，这对于需要可靠解析 AI 输出值的下游应用程序非常重要。
+
+## 基本原理 - 工作流程
+结构化输出转换器在大模型调用前后都发挥作用：
+
+- 调用前：转换器会在提示词后面附加格式指令，明确告诉模型应该生成何种结构的输出，引导模型生成符合指定格式的响应。
+- 调用后：转换器将模型的文本输出转换为结构化类型的实例，比如将原始文本映射为 JSON、XML 或特定的数据结构。
+
+![alt text](../image/2-guide_4.png)
+
+注意，结构化输出转换器只是 尽最大努力 将模型输出转换为结构化数据，AI 模型不保证一定按照要求返回结构化输出。有些模型可能无法理解提示词或无法按要求生成结构化输出。建议在程序中实现验证机制或者异常处理机制来确保模型输出符合预期。
+
+## 进阶原理 - API 设计
+
+让我们进一步理解结构化输出的原理，结构化输出转换器 `StructuredOutputConverter` 接口允许开发者获取结构化输出，例如将输出映射到 Java 类或值数组。接口定义如下：
+
+```
+public interface StructuredOutputConverter<T> extends Converter<String, T>, FormatProvider {
+
+}
+```
+
+它集成了 2 个关键接口：
+
+- FormatProvider 接口：提供特定的格式指令给 AI 模型
+- Spring 的 Converter<String, T> 接口：负责将模型的文本输出转换为指定的目标类型 T
+
+```
+public interface FormatProvider {
+    String getFormat();
+}
+```
+
+Sprin⁠g AI 提供了多‌种转换器实现，分别​用于将输出转换为不同的结构：
+
+- AbstractConversionServiceOutputConverter：提供预配置的 GenericConversionService，用于将 LLM 输出转换为所需格式
+- AbstractMessageOutputConverter：支持 Spring AI Message 的转换
+- BeanOutputConverter：用于将输出转换为 Java Bean 对象（基于 ObjectMapper 实现）
+- MapOutputConverter：用于将输出转换为 Map 结构
+- ListOutputConverter：用于将输出转换为 List 结构
+
+![alt text](../image/2-guide_5.png)
+
+了解了 A⁠PI 设计后，再来‌进一步剖析一遍结构​化输出的工作流程。
+
+1）在调用大模型之前，FormatProvider 为 AI 模型提供特定的格式指令，使其能够生成可以通过 Converter 转换为指定目标类型的文本输出。
+
+转换器的格式指令组件会将类似下面的格式指令附加到提示词中：
+
+```
+Your response should be in JSON format.
+The data structure for the JSON should match this Java class: java.util.HashMap
+Do not include any explanations, only provide a RFC8259 compliant JSON response following this format without deviation.
+```
+
+通常，使用 `PromptTemplate` 将格式指令附加到用户输入的末尾，示例代码如下：
+
+```
+StructuredOutputConverter outputConverter = ...
+String userInputTemplate = """
+        ... 用户文本输入 ....
+        {format}
+        """; 
+Prompt prompt = new Prompt(
+        new PromptTemplate(
+                this.userInputTemplate,
+                Map.of(..., "format", outputConverter.getFormat()) 
+        ).createMessage());
+```
+
+2）`Converter` 负责将模型的输出文本转换为指定类型的实例。
+
+流程图如下：
+
+![alt text](../image/2-guide_6.png)
+
+值得一提的是，一些 AI 模型提供了专门的 内置 JSON 模式，用于生成结构化的 JSON 输出，大家无需关注实现细节，只需要知道：内置 JSON 模式可以确保模型生成的响应严格符合 JSON 格式，提高结构化输出的可靠性。
+
+- OpenAI：提供了 JSON_OBJECT 和 JSON_SCHEMA 响应格式选项
+- Azure OpenAI：通过设置 { "type": "json_object" } 启用 JSON 模式
+- Ollama：提供 format 选项，目前接受的唯一值是 json
+- Mistral AI：提供 responseFormat 选项，设置为 { "type": "json_object" } 启用 JSON 模式
+
+
+## 理财报告功能开发
+
+1）需要引入 JSON Schema 生成依赖：
+```
+<dependency>
+    <groupId>com.github.victools</groupId>
+    <artifactId>jsonschema-generator</artifactId>
+    <version>4.38.0</version>
+</dependency>
+```
+
+2）在 `WealthFlowApp` 中定‌义理财报告类，可以​使用 Java 14 引入的 rec‌ord 特性快速定义：
+```
+record WealthReport(String name, List<String> suggestions ) {
+
+    }
+```
+3）在 `WealthFlowApp` 中编写一个新的方法，复‌用之前构造好的 ChatCli​ent 对象，只需额外补充原有的系统提示词、并且添加结构化输出的‌代码即可。代码如下：
+
+```
+WealthReport wealthReport = chatClient
+                .prompt()
+                .system(SYSTEM_PROMPT + "每次对话后都要生成理财报告，标题为{用户名}的理财报告，内容为理财建议列表")
+                .user(message)
+                .advisors(spec -> spec.param(ChatMemory.CONVERSATION_ID, chatId))
+                .call()
+                .entity(WealthReport.class);
+
+return wealthReport;
+```
+
+

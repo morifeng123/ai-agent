@@ -1,6 +1,7 @@
 package com.mo.aiagent.app;
 
 import com.alibaba.cloud.ai.dashscope.chat.DashScopeChatOptions;
+import com.mo.aiagent.advisor.CustomLoggerAdvisor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
@@ -11,6 +12,8 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.stereotype.Component;
+
+import java.util.List;
 
 @Component
 @Slf4j
@@ -37,7 +40,12 @@ public class WealthFlowApp {
         chatClient = ChatClient.builder(dashscopeChatModel)
                 .defaultSystem(SYSTEM_PROMPT)
                 .defaultAdvisors(
-                        MessageChatMemoryAdvisor.builder(chatMemory).build()
+                        MessageChatMemoryAdvisor.builder(chatMemory).build(),
+
+                        // 自定义拦截器
+                        new CustomLoggerAdvisor()
+
+
                 )
                 .build();
     }
@@ -58,9 +66,34 @@ public class WealthFlowApp {
                 .chatResponse();
 
         String content = chatResponse.getResult().getOutput().getText();
-        log.info("content: {}", content);
+
         return content;
 
     }
+
+    record WealthReport(String name, List<String> suggestions ) {
+
+    }
+
+    /**
+     * AI 理财报告功能（结构化输出）
+     *
+     * @param message
+     * @param chatId
+     * @return
+     */
+    public WealthReport doChatWithReport(String message, String chatId) {
+
+        WealthReport wealthReport = chatClient
+                .prompt()
+                .system(SYSTEM_PROMPT + "每次对话后都要生成理财报告，标题为{用户名}的理财报告，内容为理财建议列表")
+                .user(message)
+                .advisors(spec -> spec.param(ChatMemory.CONVERSATION_ID, chatId))
+                .call()
+                .entity(WealthReport.class);
+
+        return wealthReport;
+    }
+
 
 }
