@@ -19,18 +19,13 @@ public class CustomLoggerAdvisor implements CallAdvisor, StreamAdvisor {
 
 
     @Override
-    public ChatClientResponse adviseCall(ChatClientRequest chatClientRequest, CallAdvisorChain chain) {
-        chatClientRequest = before(chatClientRequest);
-        ChatClientResponse chatClientResponse = chain.nextCall(chatClientRequest);
-        observeAfter(chatClientResponse);
-        return chatClientResponse;
+    public String getName() {
+        return this.getClass().getSimpleName();
     }
 
     @Override
-    public Flux<ChatClientResponse> adviseStream(ChatClientRequest chatClientRequest, StreamAdvisorChain chain) {
-        chatClientRequest = before(chatClientRequest);
-        Flux<ChatClientResponse> chatClientResponseFlux = chain.nextStream(chatClientRequest);
-        return (new ChatClientMessageAggregator()).aggregateChatClientResponse(chatClientResponseFlux, this::observeAfter);
+    public int getOrder() {
+        return 0;
     }
 
     private ChatClientRequest before(ChatClientRequest request) {
@@ -43,12 +38,17 @@ public class CustomLoggerAdvisor implements CallAdvisor, StreamAdvisor {
     }
 
     @Override
-    public String getName() {
-        return this.getClass().getSimpleName();
+    public ChatClientResponse adviseCall(ChatClientRequest chatClientRequest, CallAdvisorChain chain) {
+        chatClientRequest = before(chatClientRequest);
+        ChatClientResponse chatClientResponse = chain.nextCall(chatClientRequest);
+        observeAfter(chatClientResponse);
+        return chatClientResponse;
     }
 
     @Override
-    public int getOrder() {
-        return 0;
+    public Flux<ChatClientResponse> adviseStream(ChatClientRequest chatClientRequest, StreamAdvisorChain chain) {
+        chatClientRequest = before(chatClientRequest);
+        Flux<ChatClientResponse> chatClientResponseFlux = chain.nextStream(chatClientRequest);
+        return (new ChatClientMessageAggregator()).aggregateChatClientResponse(chatClientResponseFlux, this::observeAfter);
     }
 }

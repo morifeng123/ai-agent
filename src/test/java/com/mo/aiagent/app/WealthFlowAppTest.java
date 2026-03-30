@@ -43,4 +43,13 @@ class WealthFlowAppTest {
         WealthFlowApp.WealthReport wealthReport = wealthFlowApp.doChatWithReport(message, chatId);
         Assertions.assertNotNull(wealthReport);
     }
+
+    @Test
+    void doChatWithRag() {
+        String chatId = UUID.randomUUID().toString();
+
+        String message = "现在金价处于相对高位，还能进场吗？";
+        wealthFlowApp.doChatWithRag(message, chatId);
+
+    }
 }
