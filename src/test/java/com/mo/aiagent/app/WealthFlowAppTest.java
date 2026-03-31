@@ -52,4 +52,22 @@ class WealthFlowAppTest {
         wealthFlowApp.doChatWithRag(message, chatId);
 
     }
+
+    @Test
+    void doChatWithTool() {
+
+
+
+    }
+
+    @Test
+    void doChatWithMcp() {
+
+        String chatId = UUID.randomUUID().toString();
+
+        String message = "请搜索黄金的最合适的图片";
+        wealthFlowApp.doChatWithMcp(message, chatId);
+
+    }
+
 }
